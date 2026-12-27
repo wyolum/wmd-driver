@@ -21,3 +21,7 @@ Try the board on screen with a simulated multimeter: https://wyolum.github.io/wm
 | `gen_pcb.py` | Places the parts and routes the board (needs `freerouting-cli`) |
 
 The scripts expect KiCad 10 in its standard place on a Mac. They overwrite the file they write, so edits made by hand in KiCad are lost. `gen_schematic.py` mentions a separate netlist check, which is not included here.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
