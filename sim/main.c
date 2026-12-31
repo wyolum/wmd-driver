@@ -143,6 +143,13 @@ static void driver_init(void) {
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
     sm_config_set_clkdiv(&c, div);
     for (int i = 0; i < 3; i++) pio_gpio_init(pio0, pins[i]);
+    // These two lines feed all six 595s through 33 ohm. In a model of the clock
+    // line with breadboard capacitance, the clock fails at the default 4 mA and
+    // passes at 12 mA. That is a model result, not yet measured on hardware.
+    for (uint p = PIN_SRCLK; p <= PIN_RCLK; p++) {
+        gpio_set_drive_strength(p, GPIO_DRIVE_STRENGTH_12MA);
+        gpio_set_slew_rate(p, GPIO_SLEW_RATE_SLOW);
+    }
     pio_sm_set_consecutive_pindirs(pio0, tx_sm, PIN_SER, 1, true);
     pio_sm_set_consecutive_pindirs(pio0, tx_sm, PIN_SRCLK, 2, true);
     pio_sm_init(pio0, tx_sm, offset, &c);
