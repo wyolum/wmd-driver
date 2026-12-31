@@ -2,16 +2,21 @@
 """Generate the WMD row driver schematic (KiCad 10) from KiCad's stock symbols.
 
 Usage: python3 gen_schematic.py OUTPUT.kicad_sch
-Overwrites OUTPUT, so hand edits made in KiCad are lost. Run check_netlist.py afterwards.
+Overwrites OUTPUT, so hand edits made in KiCad are lost.
 
 Coordinates are in grid units of 2.54 mm (halves allowed), y down, before the sheet offset.
 Ranges are zero based and half open.
 """
+import os
 import re
 import sys
 import uuid
 
-SYMDIR = "/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols/"
+SYMDIR = next((p for p in (os.environ.get("KICAD10_SYMBOL_DIR", ""),
+                           "/Applications/KiCad/KiCad.app/Contents/SharedSupport/symbols",
+                           "/usr/share/kicad/symbols") if p and os.path.isdir(p)), None)
+if SYMDIR is None:
+    sys.exit("KiCad's symbol folder was not found. Set KICAD10_SYMBOL_DIR to it.")
 G = 2.54
 OX, OY = 14, 4
 PROJECT = "2026-12-27_wmd_driver"
@@ -59,7 +64,7 @@ _libs = {}
 def lib_symbol(lib, name):
     """Return the symbol as the schematic caches it: parent merged in, name 'lib:name'."""
     if lib not in _libs:
-        with open(f"{SYMDIR}{lib}.kicad_sym") as f:
+        with open(f"{SYMDIR}/{lib}.kicad_sym") as f:
             _libs[lib] = {s[1].strip('"'): s for s in parse(f.read()) if head(s) == "symbol"}
     if name not in _libs[lib]:
         sys.exit(f"symbol {lib}:{name} not found in {SYMDIR}")
@@ -160,12 +165,23 @@ def P(ref, num):
     return pins[ref][str(num)]
 
 
+# Wire colors, one per group of nets, so a net can be followed by eye. None is KiCad's own green.
+V5C, V3C, CLKC, LATC, OEC, SERC = (200, 0, 0), (215, 125, 0), (120, 50, 200), (205, 0, 130), (0, 135, 150), (135, 80, 30)
+_ink = None
+
+
+def ink(color=None):
+    """Color of the wires drawn from here on."""
+    global _ink
+    _ink = color
+
+
 def wire(*pts):
     for a, b in zip(pts, pts[1:]):
         if a[0] != b[0] and a[1] != b[1]:
             sys.exit(f"diagonal wire {a} -> {b}")
         if a != b:
-            segs.append((a, b))
+            segs.append((a, b, _ink))
 
 
 def bus(*pts):
@@ -176,7 +192,7 @@ def entry(x, y, dx, dy):
     items.append(f"(bus_entry (at {XY(x, y)}) (size {mm(dx)} {mm(dy)}) (stroke (width 0) (type default)) (uuid {q(uid())}))")
 
 
-def label(net, x, y, rot=0, just="left bottom", size=1.0):
+def label(net, x, y, rot=0, just="left bottom", size=1.27):
     items.append(f"(label {q(net)} (at {XY(x, y)} {rot}) {eff(size, just)} (uuid {q(uid())}))")
 
 
@@ -186,6 +202,14 @@ def nc(ref, num):
 
 def text(s, x, y, size=1.27, bold=False):
     items.append(f"(text {q(s)} (exclude_from_sim no) (at {XY(x, y)} 0) {eff(size, 'left top', bold)} (uuid {q(uid())}))")
+
+
+def block(title, x0, y0, x1, y1, tint):
+    """A titled box behind one part of the circuit."""
+    r, g, b = tint
+    items.append(f"(rectangle (start {XY(x0, y0)}) (end {XY(x1, y1)}) (stroke (width 0.2) (type solid) (color {r - 90} {g - 90} {b - 90} 1))"
+                 f" (fill (type color) (color {r} {g} {b} 1)) (uuid {q(uid())}))")
+    text(title, x0 + 0.5, y0 + 0.4, 1.8, True)
 
 
 # ---- parts --------------------------------------------------------------------------------
@@ -216,18 +240,24 @@ def pico(ref, title, cx, cy):
 
 def vsys(ref, d):
     x, y = P(ref, 39)
-    place("Device", "D_Schottky", d, "1N5819", x + 6.5, y - 2, fp="Diode_SMD:D_SMA", rpos=(0, -1.1, ""), vpos=(0, 1.2, ""),
+    place("Device", "D_Schottky", d, "SS14", x + 6.5, y - 2, fp="Diode_SMD:D_SMA", rpos=(0, -1.1, ""), vpos=(0, 1.2, ""),
           tsize=1.0)
+    ink(V5C)
     wire((x, y), (x, y - 2), P(d, 1))
     power("PWR_FLAG", x + 3.5, y - 2, vpos=(0, -1.5, ""))
     label("VSYS_" + ref[1], x + 0.3, y - 2)
     wire(P(d, 2), (x + 9, y - 2))
+    ink()
     power("+5V", x + 9, y - 2)
 
 
+GREY, BLUE, GREEN, ROSE = (236, 236, 232), (226, 236, 248), (230, 243, 230), (250, 232, 228)
+block("PICO 2: Bluetooth sound", -8.5, 2.5, 40, 42, GREY)
+block("PICO 1: drives the 48 rows, reads the knob and buttons", -8.5, 44.5, 40, 91.5, BLUE)
+
 # Picos: Pico 2 above Pico 1, both mirrored so GP0 to GP15 face right
-pico("A2", ["PICO 2", "Bluetooth", "sound"], 18, 24)
-pico("A1", ["PICO 1", "drives the", "48 rows"], 18, 66)
+pico("A2", ["PICO 2"], 18, 24)
+pico("A1", ["PICO 1"], 18, 66)
 vsys("A2", "D2")
 vsys("A1", "D1")
 x, y = P("A1", 36)
@@ -254,14 +284,18 @@ def jog(a, n, ref, i, x):
 
 def stub(a, n, net, dx, dy):
     x, y = P(a, n)
+    ink(V5C if net.startswith("VBUS") else V3C if net.startswith("3V3_2") else None)
     wire((x, y), (x + dx, y + dy))
+    ink()
     label(net, x + dx, y + dy, 270 if dy else 180, "right bottom")
 
 
 def tag(ref, i, net):
     x, y = P(ref, i)
-    wire((x, y), (x + 5, y))
-    label(net, x + 5, y, 180, "right bottom")
+    ink(V5C if net.startswith(("VSYS", "VBUS")) else V3C if net.startswith("3V3_2") else None)
+    wire((x, y), (x + 5.5, y))
+    ink()
+    label(net, x + 5.5, y, 180, "right bottom")
 
 
 breakout("J11", "A2", 1, 20, 37, 26, 1, "Pico 2 pins 1 to 20")
@@ -291,15 +325,19 @@ for ref, i in (("J12", 15), ("J10", 6)):          # ADC_VREF is driven on the Pi
 stub("A2", 36, "3V3_2", 0, -4)
 tag("J12", 16, "3V3_2")
 x, y = P("J10", 7)
+ink(V3C)
 wire((x, y), (x + 3, y))
+ink()
 power("+3V3", x + 3, y, 270, vpos=(1.2, 0, "left"))
 
 # UART, crossed: GP0 is TX and GP1 is RX on both
 (ax, a0), (_, a1), (_, b0), (_, b1) = P("A1", 1), P("A1", 2), P("J11", 1), P("J11", 2)
+ink(SERC)
 wire((ax, a0), (32, a0), (32, 55), (38, 55), (38, 14), (32.5, 14), (32.5, b1))
 wire((ax, a1), (33.5, a1), (33.5, 56), (39, 56), (39, 13), (32, 13), (32, b0))
-label("UART_1TO2", 38, 48, 90, "left bottom")
-label("UART_2TO1", 39, 48, 90, "left bottom")
+ink()
+label("UART_1TO2", 38, 54.5, 90, "left bottom")
+label("UART_2TO1", 39, 54.5, 90, "left bottom")
 
 # OLED_Encoder module, a legacy part: same header pins 1 to 9 as the legacy board.
 # GP16 to GP21 run straight across to pins 2 to 7; GP22 goes round to pin 1.
@@ -321,9 +359,11 @@ for ref, rx, ry in (("R52", 4.5, YP), ("R53", 7, YP + 1)):
     power("+3V3", *P(ref, 1))
 x, y = P("J8", 9)
 place("Device", "C", "C8", "100 nF", 1, y + 2.5, fp=FP_C, rpos=(1.2, -0.4, "left"), vpos=(1.2, 0.6, "left"), tsize=1.0)
+ink(V3C)
 wire((x, y), (4, y))
-power("+3V3", 4, y, 270, vpos=(1.2, 0, "left"))
 wire((1, y), P("C8", 1))
+ink()
+power("+3V3", 4, y, 270, vpos=(1.2, 0, "left"))
 wire(P("J8", 8), (-1.5, y - 1), (-1.5, y + 5), (1, y + 5), P("C8", 2))
 power("GND", -1.5, y + 5)
 
@@ -331,7 +371,7 @@ power("GND", -1.5, y + 5)
 B1, C1, L1, O1 = 40.5, 42, 44, 46             # trunk x, column 1: bus, shift clock, latch, output enable
 O2, L2, C2, B2 = 91, 93, 95, 97.5          # column 2, mirrored order so the top runs do not cross
 TB, TC, TL, TO = 5, 6.5, 8, 9.5             # y of the four runs over the top
-ROWY, COLX = [21, 40.5, 60], [57, 108]
+ROWY, COLX = [21.5, 43.5, 65.5], [57, 108]
 
 dpins = [4, 5, 6, 7, 9, 10]
 for i, n in enumerate(dpins):
@@ -343,6 +383,7 @@ ytop, ybot = P("A1", 4)[1] - 1, P("A1", 10)[1] - 1
 bus((35, ybot), (35, ytop))
 bus((35, ytop), (B1, ytop))
 bus((B1, ytop), (B1, ROWY[0] - 3))
+bus((B1, ytop), (B1, ROWY[2] - 3))
 bus((B1, ROWY[0] - 3), (B1, TB))
 bus((B1, TB), (B2, TB))
 bus((B2, TB), (B2, ROWY[2] - 5))
@@ -351,24 +392,29 @@ label("D[0..5]", 65, TB, size=1.27)
 # Shift clock and latch through 33 ohm at the Pico; output enable direct with its pull-up
 for ref, n, net, tx, ty, tx2 in (("R49", 11, "SRCLK", C1, TC, C2), ("R50", 12, "RCLK", L1, TL, L2)):
     x, y = P("A1", n)
+    ink(CLKC if n == 11 else LATC)
     hres(ref, "33", 32, y)
     wire((x, y), P(ref, 1))
     wire(P(ref, 2), (tx, y), (tx, ty), (tx2, ty), (tx2, ROWY[2] + (-2 if n == 11 else 1)))
     label(net, 35, y)
     label(net, 65, ty)
 x, y = P("A1", 14)
+ink(OEC)
 wire((x, y), (O1, y), (O1, TO), (O2, TO), (O2, ROWY[2] + 2))
-label("~{OE}", 35, y)
+label("~{OE}", 35, y, size=1.0)
 label("~{OE}", 65, TO)
 hres("R51", "10k", 43, y + 3)
-wire((40, y), (40, y + 3), P("R51", 1))
+wire((40.5, y), (40.5, y + 3), P("R51", 1))
+ink(V3C)
 wire(P("R51", 2), (46, y + 3))
+ink()
 power("+3V3", 46, y + 3)
 
 # Six channels
 for k in range(6):
     col, row = divmod(k, 3)
     cx, cy = COLX[col], ROWY[row]
+    block(f"ROWS {8 * k} to {8 * k + 7}", cx - 9.8, cy - 10.4, cx + 33.2, cy + 11, GREEN)
     u, j, c = f"U{k + 1}", f"J{k + 1}", f"C{k + 1}"
     place("74xx", "74AHCT595", u, "SN74AHCT595N", cx, cy, fp="Package_DIP:DIP-16_W7.62mm_Socket", ds=TI,
           rpos=(-3, -5.5, "left"), vpos=(-1, 6.6, "right"))
@@ -378,9 +424,10 @@ for k in range(6):
     entry(tb, sy + 1 if col == 0 else sy - 1, 1, -1 if col == 0 else 1)
     wire((tb + 1, sy), (sx, sy))
     label(f"D{k}", sx - 3, sy)
-    wire((tc, P(u, 11)[1]), P(u, 11))
-    wire((tl, P(u, 12)[1]), P(u, 12))
-    wire((to, P(u, 13)[1]), P(u, 13))
+    for color, trunk, pin in ((CLKC, tc, 11), (LATC, tl, 12), (OEC, to, 13)):
+        ink(color)
+        wire((trunk, P(u, pin)[1]), P(u, pin))
+    ink(V5C)
     x, y = P(u, 10)
     wire((x, y), (x - 0.5, y))
     power("+5V", x - 0.5, y, 90, vpos=(-1.2, 0, "right"))
@@ -390,6 +437,7 @@ for k in range(6):
     power("+5V", x, y - 2)
     place("Device", "C", c, "100 nF", x + 4, y - 1, 90, fp=FP_C, rpos=(-1, -1, "right"), vpos=(1, -1, "left"), tsize=1.0)
     wire((x, y - 1), P(c, 1))
+    ink()
     wire(P(c, 2), (x + 6.5, y - 1))
     power("GND", x + 6.5, y - 1)
     power("GND", *P(u, 8))
@@ -417,54 +465,64 @@ for k in range(6):
     x, y = P(j, 9)
     wire((x, y), (x - 2, y), (x - 2, y + 1))
     power("GND", x - 2, y + 1)
-    text(f"old board {k // 2}, P{k % 2 + 1}", cx + 26.8, cy + 5.3, 1.0)
+    text(f"rows {lo} to {lo + 7}", cx + 27.9, cy + 5.3, 1.0, True)
+    text(f"old board {k // 2}, P{k % 2 + 1}", cx + 27.9, cy + 6.4, 1.0)
 
 # Power input
-PY = 88
-text("POWER IN: one display supply only", 10.5, PY - 5, 1.6, True)
-place("Connector", "Screw_Terminal_01x02", "J7", "5 V in", 13, PY, mirror=True,
+PY = 83.5
+PX = 47
+block("POWER IN: one display supply only", PX - 5.7, 77.5, PX + 29.5, 91.5, ROSE)
+place("Connector", "Screw_Terminal_01x02", "J7", "5 V in", PX, PY, mirror=True,
       fp="TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2_1x02_P5.00mm_Horizontal", rpos=(0, -2, ""), vpos=(0, 3, ""))
-place("Device", "Fuse", "F1", "3 A mini blade", 20, PY, 90, fp="Fuse:Fuseholder_Blade_Mini_Keystone_3568",
-      rpos=(0, -1, ""), vpos=(0, 1.2, ""), tsize=1.0)
+place("Device", "Fuse", "F1", "3 A mini blade", PX + 8, PY, 90, fp="Fuse:Fuseholder_Blade_Mini_Keystone_3568",
+      rpos=(0, -1, ""), vpos=(0, 1.2, ""), tsize=1.27)
+ink(V5C)
 wire(P("J7", 1), P("F1", 1))
-label("5V_IN", 15.2, PY)
-place("Device", "C_Polarized", "C7", "1000 uF 10 V", 27, PY + 3.5, fp="Capacitor_THT:CP_Radial_D10.0mm_P5.00mm",
-      rpos=(1.2, -0.4, "left"), vpos=(1.2, 0.6, "left"), tsize=1.0)
-wire(P("F1", 2), (35, PY))
-wire((27, PY), P("C7", 1))
-power("PWR_FLAG", 31, PY)
-power("+5V", 35, PY)
+label("5V_IN", PX + 2.2, PY)
+place("Device", "C_Polarized", "C7", "1000 uF 10 V", PX + 15, PY + 3.5, fp="Capacitor_THT:CP_Radial_D10.0mm_P5.00mm",
+      rpos=(1.2, -0.4, "left"), vpos=(1.2, 0.8, "left"), tsize=1.27)
+wire(P("F1", 2), (PX + 25, PY))
+wire((PX + 15, PY), P("C7", 1))
+ink()
+power("PWR_FLAG", PX + 20, PY)
+power("+5V", PX + 25, PY)
 gy = PY + 5
-wire(P("J7", 2), (16, PY + 1), (16, gy), (27, gy))
-power("GND", 20, gy)
-power("PWR_FLAG", 23.5, gy)
+wire(P("J7", 2), (PX + 3, PY + 1), (PX + 3, gy), (PX + 15, gy))
+power("GND", PX + 7, gy)
+power("PWR_FLAG", PX + 11.5, gy)
 
 # Notes
-text("NOTES", 44, 76, 1.6, True)
-text("1. +5V is the fused rail for U1 to U6. D1 and D2 feed VSYS, so USB on either Pico cannot reach +5V.\n"
-     "2. J1 to J6 carry no 5 V. The three supplies must share ground: 8-hole cable sockets leave pin 9 bare, so the supply wiring has to carry it.\n"
-     "3. J1 to J6 match P1 and P2 on the three old adapter boards: pins 1 to 8 are rows in order, pin 9 is ground.\n"
-     "4. ~{OE} high turns the 595 outputs off (high impedance). RN1 to RN6 then hold the rows low.\n"
-     "5. QA is the last bit shifted in: send the highest row of each eight first.\n"
-     "6. Three output phases per WS2812 bit at 800 kHz, 8 shifts each: 0.8 x 3 x 8 = 19.2 MHz. The 595 limit is 95 MHz at 50 pF.\n"
-     "7. The rows, U1 to U6, their resistors, networks and capacitors are numbered together: U(k+1) drives rows [8k, 8k+8).\n"
-     "8. J8 takes the legacy display module (SH1106 OLED at 0x3C, knob, two buttons), same pin order. It runs from the 3.3 V of Pico 1.\n"
-     "9. J9 to J12 are plain breakout holes. Every Pico pin not used on this board has one, in Pico pin order, with the grounds between.\n"
-     "10. The 3.3 V outputs of the two Picos are separate nets (+3V3 is Pico 1, 3V3_2 is Pico 2): do not join them.",
-     44, 78.4)
+block("NOTES", 78.5, 77.5, 141.2, 94.5, GREY)
+NOTES = """\
+1. +5V is the fused rail for U1 to U6. D1 and D2 feed VSYS, so USB on either Pico cannot reach +5V.
+2. J1 to J6 carry no 5 V. The three supplies must share ground: 8-hole cable sockets leave pin 9 bare, so the supply wiring has to carry it.
+3. J1 to J6 match P1 and P2 on the three old adapter boards: pins 1 to 8 are rows in order, pin 9 is ground.
+4. OE is active low: while it is high the 595 outputs are off, and RN1 to RN6 hold the rows low.
+5. QA is the last bit shifted in: send the highest row of each eight first.
+6. Each WS2812 bit is 3 output phases of 8 shifts, with a 20 MHz shift clock: 400 ns high, 400 ns data, 500 ns low.
+    The low phase is longer because a WS2812 needs at least 450 ns low after a 1. Simulated in sim/. The 595 limit is 95 MHz at 50 pF.
+7. Rows count from 0. [8, 16) means 8 up to but not including 16: rows 8 to 15.
+    U1 to U6, their resistors, networks and capacitors are numbered together: U(k+1) drives rows [8k, 8k+8).
+8. J8 takes the legacy display module (SH1106 OLED at 0x3C, knob, two buttons), same pin order. It runs from the 3.3 V of Pico 1.
+9. J9 to J12 are plain breakout holes. Every Pico pin not used on this board has one, in Pico pin order, with the grounds between.
+10. The 3.3 V outputs of the two Picos are separate nets (+3V3 is Pico 1, 3V3_2 is Pico 2): do not join them."""
+for i, line in enumerate(NOTES.split("\n")):
+    text(line, 79.2, 79.7 + 1.02 * i, 1.4)
+text("Wire colors: red 5 V, orange 3.3 V, purple shift clock, pink latch, teal output enable, brown serial link between the Picos",
+     79.2, 79.9 + 1.02 * 12.6, 1.4)
 
 
 # ---- emit ---------------------------------------------------------------------------------
 def split_segments():
     """Split wires where another wire or a pin ends on them, and return the junction points."""
-    ends = {p for s in segs for p in s} | {p for d in pins.values() for p in d.values()}
-    out = []
-    for a, b in segs:
+    ends = {p for s in segs for p in s[:2]} | {p for d in pins.values() for p in d.values()}
+    out = {}
+    for a, b, color in segs:
         lo, hi = min(a, b), max(a, b)
         on = [p for p in ends if lo <= p <= hi and (p[0] == a[0] == b[0] or p[1] == a[1] == b[1])]
         on.sort()
-        out += list(zip(on, on[1:]))
-    out = list(dict.fromkeys(out))
+        for p, r in zip(on, on[1:]):
+            out.setdefault((p, r), color)
     count = {}
     for s in out:
         for p in s:
@@ -479,13 +537,15 @@ def split_segments():
 def build():
     wires, junctions = split_segments()
     o = [f"(kicad_sch (version 20260306) (generator \"eeschema\") (generator_version \"10.0\") (uuid {q(ROOT)}) (paper \"A3\")",
-         '(title_block (title "WyoManiacalDisplay row driver") (date "2026-12-27") (rev "0.2 DRAFT")'
+         '(title_block (title "WyoManiacalDisplay row driver") (date "2026-12-31") (rev "0.3 DRAFT")'
          ' (company "WyoLum") (comment 1 "48 rows of 64 WS2812 from one Pico 2 W through six 74AHCT595")'
          ' (comment 2 "Replaces the three Teensy 3.2 adapter boards. Not built or tested."))',
          "(lib_symbols", *(dump(s) for s in used.values()), ")"]
     o += [f"(junction (at {XY(*p)}) (diameter 0) (color 0 0 0 0) (uuid {q(uid())}))" for p in junctions]
-    for kind, lst in (("wire", wires), ("bus", buses)):
-        o += [f"({kind} (pts (xy {XY(*a)}) (xy {XY(*b)})) (stroke (width 0) (type default)) (uuid {q(uid())}))" for a, b in lst]
+    for (a, b), c in wires.items():
+        tint = f" (color {c[0]} {c[1]} {c[2]} 1)" if c else ""
+        o.append(f"(wire (pts (xy {XY(*a)}) (xy {XY(*b)})) (stroke (width {0.2 if c else 0}) (type default){tint}) (uuid {q(uid())}))")
+    o += [f"(bus (pts (xy {XY(*a)}) (xy {XY(*b)})) (stroke (width 0) (type default)) (uuid {q(uid())}))" for a, b in buses]
     o += items
     o.append('(sheet_instances (path "/" (page "1"))) (embedded_fonts no))')
     return "\n  ".join(o) + "\n"
