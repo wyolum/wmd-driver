@@ -1,0 +1,38 @@
+WMD small sim: 1 x 595, 8 rows x 8 LEDs
+clk_sys 120000000 Hz, PIO divider 3.00000, shift clock 20.000 MHz, bit rate 769.2 kHz
+CHECK stretch 0: recorded 275.0 us of samples in 275 us by the timer
+ROW 0 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 1 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 2 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 3 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 4 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 5 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 6 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 7 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+TIME T0H average 400 ns, readings 400..400, 1261 pulses
+TIME T1H average 800 ns, readings 800..800, 275 pulses
+TIME T0L average 800 ns, readings 800..800, 1253 pulses
+TIME T1L average 400 ns, readings 400..400, 275 pulses
+SPEC WS2812: T0H ok (200..500) T1H ok (550..850) T0L ok (650..950) T1L OUT (450..750)
+SPEC WS2812B: T0H ok (250..550) T1H ok (650..950) T0L ok (700..1000) T1L ok (300..600)
+RESULT stretch 0: pixels PASS, timing FAIL
+CHECK stretch 4: recorded 275.0 us of samples in 275 us by the timer
+WAVE stretch 4, 25.0000 ns per sample, each entry is sample:hex, bits 11..8 = SER OE RCLK SRCLK, bits 7..0 = rows
+0:800 10:900 11:800 12:900 13:800 14:900 15:800 16:900 17:800 18:900 19:800 20:900 21:800 22:900 23:aff 24:9ff 25:0ff 26:1ff 27:0ff 28:1ff 29:8ff 30:9ff 31:8ff 32:9ff 33:8ff 34:9ff 35:0ff 36:1ff 37:0ff 38:1ff 39:29c 40:19c 41:09c 42:19c 43:09c 44:19c 45:09c 46:19c 47:09c 48:19c 49:09c 50:19c 51:09c 52:19c 53:09c 54:19c 55:a00 56:900 61:800 62:900 63:800 64:900 65:800 66:900 67:800 68:900 69:800 70:900 71:800 72:900 73:800 74:900 75:2ff 76:1ff 77:0ff 78:1ff 79:0ff 80:1ff 81:0ff 82:1ff 83:8ff 84:9ff 85:0ff 86:1ff 87:8ff 88:9ff 89:0ff 90:1ff 91:20a 92:10a 93:00a 94:10a 95:00a 96:10a 97:00a 98:10a 99:00a 100:10a 101:00a 102:10a 103:00a 104:10a 105:00a 106:10a 107:a00 108:900 113:800 114:900 115:800 116:900 117:800 118:900 119:800 120:900 121:800 122:900 123:800 124:900 125:800 126:900 127:aff 128:9ff 129:0ff 130:1ff 131:8ff 132:9ff 133:8ff 134:9ff 135:0ff 136:1ff 137:0ff 138:1ff 139:0ff 140:1ff 141:0ff 142:1ff 143:2b0 144:1b0 145:0b0 146:1b0 147:0b0 148:1b0 149:0b0 150:1b0 151:0b0 152:1b0 153:0b0 154:1b0 155:0b0 156:1b0 157:0b0 158:1b0 159:a00 160:900 165:800 166:900 167:800 168:900 169:800 170:900 171:800 172:900 173:800 174:900 175:800 176:900 177:800 178:900 179:aff 180:9ff 181:0ff 182:1ff 183:8ff 184:9ff 185:0ff 186:1ff 187:0ff 188:1ff 189:8ff 190:9ff 191:8ff 192:9ff 193:0ff 194:1ff 195:2a6 196:1a6 197:0a6 198:1a6 199:0a6 200:1a6 201:0a6 202:1a6 203:0a6 204:1a6 205:0a6 206:1a6 207:0a6 208:1a6 209:0a6 210:1a6 211:a00 212:900 217:800 218:900 219:800 220:900 221:800 222:900 223:800 224:900 225:800 226:900 227:800 228:900 229:800 230:900 231:2ff 232:1ff 233:0ff 234:1ff 235:8ff 236:9ff 237:0ff 238:1ff 239:8ff 240:9ff 241:0ff 242:1ff 243:0ff 244:1ff 245:0ff 246:1ff 247:228 248:128 249:028
+WAVE END
+ROW 0 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 1 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 2 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 3 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 4 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 5 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 6 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+ROW 7 ok: 192 of 192 bits, 0 of 8 LEDs wrong
+TIME T0H average 400 ns, readings 400..400, 1261 pulses
+TIME T1H average 800 ns, readings 800..800, 275 pulses
+TIME T0L average 900 ns, readings 900..900, 1253 pulses
+TIME T1L average 500 ns, readings 500..500, 275 pulses
+SPEC WS2812: T0H ok (200..500) T1H ok (550..850) T0L ok (650..950) T1L ok (450..750)
+SPEC WS2812B: T0H ok (250..550) T1H ok (650..950) T0L ok (700..1000) T1L ok (300..600)
+RESULT stretch 4: pixels PASS, timing PASS
+SELF-CHECK PASS
