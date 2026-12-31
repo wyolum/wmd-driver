@@ -17,7 +17,7 @@ Anool passed rev 0.2 electrically and asked for a cleaner schematic and better t
 
 **One part changed since that review, please check it:**
 
-- [ ] D1 and D2 are now SS14 instead of 1N5819. The pads were already surface-mount SMA, and a 1N5819 is a leaded part that does not fit them. Both are 1 A, 40 V Schottky diodes. Each one feeds one Pico.
+- [ ] D1 and D2 are now SS14 instead of 1N5819. The pads were already surface-mount SMA (DO-214AC). A leaded 1N5819 does not fit them, but a 1N5819 in the SMA package does, so either part works. Both are 1 A, 40 V Schottky diodes. Each one feeds one Pico.
 
 Schematic:
 
