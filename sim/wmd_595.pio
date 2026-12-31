@@ -1,0 +1,50 @@
+; WMD row driver, one channel: 8 WS2812 rows through one 74AHCT595.
+;
+; Each WS2812 bit is cut into 3 equal phases, and each phase is 8 shifts:
+;   phase 0  all 8 rows HIGH      (1 1 1 1 1 1 1 1)
+;   phase 1  the data, one bit per row
+;   phase 2  all 8 rows LOW       (0 0 0 0 0 0 0 0)
+; A 0 is high for 1 phase, a 1 is high for 2 phases.
+;
+; 2 cycles per shift x 8 shifts x 3 phases = 48 cycles per WS2812 bit.
+; At 40 MHz a cycle is 25 ns, a phase is 400 ns, and the shift clock is 20 MHz.
+;
+; side-set bit 0 = SRCLK (GP8), side-set bit 1 = RCLK (GP9), OUT pin = SER (GP2).
+; RCLK rises on the first cycle of each phase, half a shift clock after the
+; last SRCLK edge, so it latches the phase that was just shifted in. The rows
+; therefore run one phase behind the shifting.
+;
+; The only place it can wait for data is the pull in phase 0. By then the LOW
+; phase is latched, so an idle bus sits low, which is what WS2812 needs.
+;
+; Each WS2812 bit takes one 32-bit word: bits 31..24 are rows 7..0.
+;
+; main.c adds a delay of 4 to instruction 1. The rows are low while phase 0
+; shifts in, so that delay stretches only their low time, by 100 ns. Three equal
+; phases leave a 1 low for 400 ns (417 at exactly 800 kHz), and the WS2812
+; datasheet asks for 450 or more. With the delay it is 500.
+;
+; A plain pull once per bit is used on purpose. "pull ifempty" with one word per
+; 4 bits failed in Wokwi: it seemed to pull every time.
+
+.program wmd_595
+.side_set 2
+.wrap_target
+    mov pins, ~null     side 0b10   ; phase 0: SER = 1, latch the phase before
+    set x, 5            side 0b01   ; main.c adds the stretch delay here
+    pull block          side 0b00   ; the only wait
+    nop                 side 0b01
+high:
+    nop                 side 0b00
+    jmp x-- high        side 0b01
+    out pins, 1         side 0b10   ; phase 1: row 7 first, row 0 last (note 5)
+    set x, 6            side 0b01
+data:
+    out pins, 1         side 0b00
+    jmp x-- data        side 0b01
+    mov pins, null      side 0b10   ; phase 2: SER = 0
+    set x, 6            side 0b01
+low:
+    nop                 side 0b00
+    jmp x-- low         side 0b01
+.wrap
